@@ -1,9 +1,9 @@
 # MimeTestData
 
 An open, cross-checked corpus of **real files** with machine-voted type labels,
-for testing file-type / MIME detectors. It was built to test
-[MimeSpy](https://github.com/jorgenws/MimeSpy), but the corpus and its labels are
-produced **independently of MimeSpy** so any detector in any language can use it.
+for testing file-type / MIME detectors. The corpus and its labels are produced
+**independently of any detector under test**, so any detector in any language can
+use it as ground truth.
 
 ## What this is
 
@@ -37,10 +37,12 @@ Each is a distinct implementation from a different ecosystem; all vote equally.
 | ExifTool | Perl | reports `MIMEType` for many formats |
 | siegfried (`sf`) | Go | PRONOM-based |
 
-**MimeSpy is deliberately not a voter.** The corpus is ground truth *for* MimeSpy,
-so it must be produced without MimeSpy's own opinion. siegfried is PRONOM-based
-like MimeSpy, but since MimeSpy itself never votes, siegfried's distinct Go
-implementation votes like any other detector.
+**Keep the detector under test out of the voter set.** The corpus is ground truth
+*for* the detector you're testing, so its labels must not include that detector's
+own opinion. The seven detectors above vote equally; if the tool you want to test
+is one of them — or shares a signature source with one (siegfried, for instance,
+identifies via PRONOM) — drop that voter from `collect.py` and recompute, so you
+aren't grading it partly against itself.
 
 ## Consensus rule
 

@@ -20,9 +20,9 @@ DETECTORS = ROOT / "detectors"
 PY = sys.executable  # the venv python running this script
 
 # tool name -> command to run the adapter (file paths appended per batch).
-# Every detector here is a distinct implementation and votes equally; MimeSpy
-# is deliberately NOT in this list (the corpus is ground truth produced
-# independently of the tool it will be used to test).
+# Every detector here is a distinct implementation and votes equally. To test a
+# detector against this corpus, remove it from this list (if present) and
+# recompute, so the labels don't depend on the tool being tested.
 ADAPTERS: list[tuple[str, list[str]]] = [
     ("file",          [PY, str(DETECTORS / "detect_file.py")]),
     ("puremagic",     [PY, str(DETECTORS / "detect_puremagic.py")]),

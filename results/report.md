@@ -2,7 +2,7 @@
 
 - Files: **2955**
 - Detectors (voters): exiftool, file, filetype, filetype-node, puremagic, siegfried, tika
-- Rule: unanimous (≥2) → `verified`; strict majority >50% → `partially-verified`; else `disputed`. MimeSpy is not a voter.
+- Rule: unanimous (≥2) → `verified`; strict majority >50% → `partially-verified`; else `disputed`. The detector under test should not be among the voters.
 
 ## Verdicts
 

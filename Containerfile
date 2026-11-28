@@ -52,9 +52,9 @@ RUN mkdir -p /opt/tika \
 
 # --- siegfried (Go, independent implementation) --------------------------
 # A distinct codebase, so it votes like any other detector. It identifies via
-# PRONOM, but PRONOM-correlation only matters for MimeSpy, which is never a
-# voter -- the corpus is ground truth *for* MimeSpy, produced independently of
-# it. Static binary + bundled signature data, so no runtime network needed.
+# PRONOM; if you test a PRONOM-based tool, drop siegfried from the voter set so
+# you aren't grading it against a shared signature source. Static binary +
+# bundled signature data, so no runtime network needed.
 ENV SIEGFRIED_HOME=/opt/siegfried
 RUN set -e; \
     base="https://github.com/richardlehane/siegfried/releases/download/v1.11.9"; \

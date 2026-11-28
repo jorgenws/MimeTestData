@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Compute consensus ground truth from results/detections.jsonl.
 
-Voting rule (MimeSpy is never a voter):
+Voting rule (the detector under test should not be among the voters):
     - all detectors with an opinion agree, and there are >= 2 of them
         -> "verified"          (expected_mime = that type)
     - one type has a strict majority (> 50%) of the opinions
@@ -111,7 +111,8 @@ def write_report(out: list[dict], tools: list[str]) -> None:
     lines.append(f"- Files: **{total}**")
     lines.append(f"- Detectors (voters): {', '.join(tools)}")
     lines.append("- Rule: unanimous (≥2) → `verified`; strict majority >50% → "
-                 "`partially-verified`; else `disputed`. MimeSpy is not a voter.\n")
+                 "`partially-verified`; else `disputed`. The detector under test "
+                 "should not be among the voters.\n")
 
     lines.append("## Verdicts\n")
     lines.append("| verdict | files | % |")
