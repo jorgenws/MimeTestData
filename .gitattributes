@@ -1,0 +1,5 @@
+# The manifest and results are generated JSON/Markdown; keep them plain LF text.
+# (The corpus files are not committed -- see .gitignore -- so they need no rule.)
+manifest/*.jsonl text eol=lf
+results/*.jsonl text eol=lf
+results/*.md text eol=lf

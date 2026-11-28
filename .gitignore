@@ -1,0 +1,15 @@
+# The corpus files themselves are NOT committed. The repo references them: the
+# manifest records each file's source, upstream URL and sha256, and anyone can
+# materialize the exact corpus locally with `./run.sh fetch`. This keeps the
+# repo small and avoids host-size / GitHub limits on ~1.7 GB of binaries.
+corpus/
+
+# Python / Node scratch (we run inside the container; these shouldn't appear
+# on the host, but ignore them just in case)
+.venv/
+__pycache__/
+*.pyc
+node_modules/
+package-lock.json
+
+*.log
