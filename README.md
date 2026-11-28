@@ -60,6 +60,25 @@ The latest run's summary is in [`results/report.md`](results/report.md); the ful
 per-file record (every tool's answer, the tally, the verdict) is in
 [`results/consensus.jsonl`](results/consensus.jsonl).
 
+## How it works
+
+Three stages, all run inside the container, each writing a file the next reads:
+
+1. **fetch** (`pipeline/fetch.py`) downloads each source at a **pinned** version
+   (see [Reproducibility](#reproducibility)) into `corpus/sourced/<source>/`,
+   drops repo cruft, de-duplicates by SHA-256, and writes one
+   `manifest/corpus.jsonl` row per file with its provenance.
+2. **collect** (`pipeline/collect.py`) runs every installed detector over every
+   file and records each tool's raw answer in `results/detections.jsonl`. Tika
+   runs as a single server (one JVM for the whole batch) rather than per file.
+3. **vote** (`pipeline/vote.py`) normalizes each raw answer to a canonical MIME,
+   applies the [consensus rule](#consensus-rule), and writes the per-file verdict
+   to `results/consensus.jsonl` plus a summary to `results/report.md`.
+
+Normalization happens in **vote**, not collect — so the alias table in
+`normalize.py` can be tuned and the labels recomputed in seconds (`./run.sh
+vote`) without re-running the detectors.
+
 ## Layout
 
 ```
@@ -94,6 +113,28 @@ clone has the manifest and results but no corpus files yet; `fetch` (or
 ./run.sh vote               # recompute consensus + report
 ./run.sh shell              # poke around inside the container
 ```
+
+## Reproducibility
+
+Because the files aren't committed, re-running `fetch` has to reproduce the
+*exact* corpus the committed manifest and results were computed against — not
+"whatever those projects look like today". So **every source is pinned to an
+exact revision, never a moving branch**:
+
+- Git sources (OPF, Tika, exif-samples, the Source Serif fonts) are fetched at a
+  specific **commit SHA**, not `HEAD`/`main`/`master`.
+- Direct downloads are pinned to an immutable URL or exact version (Govdocs1's
+  fixed zip, a dated PngSuite release, `@fontsource/roboto@5.3.0`).
+
+The pins live in one place — the `PINS` table at the top of
+[`pipeline/fetch.py`](pipeline/fetch.py) — and each file's `origin.upstream` in
+the manifest points at that pinned revision. As a second line of defence, every
+file carries a SHA-256, so even if an upstream silently changed bytes under a ref
+you'd see it as a hash mismatch rather than a silently different corpus.
+
+**Updating a source:** bump its SHA/version in `PINS`, then
+`./run.sh pipeline` to re-fetch, re-run the detectors and regenerate the labels,
+and commit the new manifest + results together.
 
 ## Sources
 

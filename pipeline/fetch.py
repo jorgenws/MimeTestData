@@ -64,9 +64,39 @@ def keep_sample(p: Path) -> bool:
 
 
 # ---------------------------------------------------------------------------
+# PINNED upstream refs. Every git source is fetched at an exact commit (not a
+# moving branch) and every direct download at an exact version, so a future
+# `fetch` reproduces the same corpus that the committed manifest + results were
+# computed against. Bump these deliberately, then re-run the full pipeline.
+PINS = {
+    "opf":          "366f068cec399d0cdfd61fa473de3ab6dc858098",  # github.com/openpreserve/format-corpus
+    "tika":         "bc502d9c81ae0cfea8c223bb907c5b61c4bc2133",  # github.com/apache/tika
+    "exif":         "5332a9cf0220e9c6c93f88a187daa90808051e10",  # github.com/ianare/exif-samples
+    "source-serif": "80d3f8894c09c937bebfa9011247d2e1c79fd6f4",  # github.com/adobe-fonts/source-serif
+    "fontsource-roboto": "5.3.0",                                 # npm @fontsource/roboto
+}
+
+
 def run(cmd: list[str], cwd: Path | None = None) -> None:
     print("  $", " ".join(cmd))
     subprocess.run(cmd, cwd=cwd, check=True)
+
+
+def git_fetch_commit(url: str, sha: str, repo: Path,
+                     sparse: list[str] | None = None, blobless: bool = False) -> None:
+    """Shallow-fetch exactly one commit (GitHub allows fetch-by-SHA) and check
+    it out, optionally restricted to sparse paths and skipping unneeded blobs."""
+    run(["git", "init", "-q", str(repo)])
+    run(["git", "-C", str(repo), "remote", "add", "origin", url])
+    if sparse:
+        run(["git", "-C", str(repo), "sparse-checkout", "init", "--no-cone"])
+        run(["git", "-C", str(repo), "sparse-checkout", "set", *sparse])
+    fetch = ["git", "-C", str(repo), "fetch", "--depth", "1"]
+    if blobless:
+        fetch.append("--filter=blob:none")
+    fetch += ["origin", sha]
+    run(fetch)
+    run(["git", "-C", str(repo), "checkout", "-q", "FETCH_HEAD"])
 
 
 def harvest(src_root: Path, dest: Path, keep: Callable[[Path], bool],
@@ -97,29 +127,29 @@ def download(url: str, out: Path) -> bool:
 # Each handler populates SOURCED/<name>/ and yields (path, upstream) per file.
 
 def fetch_opf(dest: Path) -> Iterator[tuple[Path, str]]:
+    sha = PINS["opf"]
     with tempfile.TemporaryDirectory() as tmp:
         repo = Path(tmp) / "format-corpus"
-        run(["git", "clone", "--depth", "1",
-             "https://github.com/openpreserve/format-corpus.git", str(repo)])
+        git_fetch_commit("https://github.com/openpreserve/format-corpus.git", sha, repo)
         yield from harvest(repo, dest, keep_sample,
-                           "https://github.com/openpreserve/format-corpus/blob/master")
+                           f"https://github.com/openpreserve/format-corpus/blob/{sha}")
 
 
 def fetch_tika(dest: Path) -> Iterator[tuple[Path, str]]:
     # Apache Tika keeps real sample files under directories named
-    # "test-documents". A blobless sparse clone fetches only those.
+    # "test-documents". A blobless sparse fetch of the pinned commit gets only
+    # those files' bytes.
+    sha = PINS["tika"]
     with tempfile.TemporaryDirectory() as tmp:
         repo = Path(tmp) / "tika"
-        run(["git", "clone", "--depth", "1", "--filter=blob:none", "--sparse",
-             "https://github.com/apache/tika.git", str(repo)])
-        run(["git", "sparse-checkout", "set", "--no-cone", "**/test-documents/**"],
-            cwd=repo)
+        git_fetch_commit("https://github.com/apache/tika.git", sha, repo,
+                         sparse=["**/test-documents/**"], blobless=True)
 
         def keep(p: Path) -> bool:
             return "test-documents" in p.parts and keep_sample(p)
 
         yield from harvest(repo, dest, keep,
-                           "https://github.com/apache/tika/blob/main")
+                           f"https://github.com/apache/tika/blob/{sha}")
 
 
 def fetch_govdocs1(dest: Path) -> Iterator[tuple[Path, str]]:
@@ -150,30 +180,32 @@ def fetch_pngsuite(dest: Path) -> Iterator[tuple[Path, str]]:
 
 
 def fetch_exif(dest: Path) -> Iterator[tuple[Path, str]]:
+    sha = PINS["exif"]
     with tempfile.TemporaryDirectory() as tmp:
         repo = Path(tmp) / "exif-samples"
-        run(["git", "clone", "--depth", "1",
-             "https://github.com/ianare/exif-samples.git", str(repo)])
+        git_fetch_commit("https://github.com/ianare/exif-samples.git", sha, repo)
 
         def keep(p: Path) -> bool:
             return ".git" not in p.parts and p.suffix.lower() in {".jpg", ".jpeg", ".tif", ".tiff"}
 
         yield from harvest(repo, dest, keep,
-                           "https://github.com/ianare/exif-samples/blob/master")
+                           f"https://github.com/ianare/exif-samples/blob/{sha}")
 
 
 def fetch_fonts(dest: Path) -> Iterator[tuple[Path, str]]:
     # A handful of real OFL/open fonts across ttf/otf/woff/woff2. Best-effort:
     # any single URL that fails is skipped, the rest still land.
+    ss = PINS["source-serif"]
+    rb = PINS["fontsource-roboto"]
     urls = {
         "SourceSerif4-Regular.ttf":
-            "https://raw.githubusercontent.com/adobe-fonts/source-serif/release/TTF/SourceSerif4-Regular.ttf",
+            f"https://raw.githubusercontent.com/adobe-fonts/source-serif/{ss}/TTF/SourceSerif4-Regular.ttf",
         "SourceSerif4-Regular.otf":
-            "https://raw.githubusercontent.com/adobe-fonts/source-serif/release/OTF/SourceSerif4-Regular.otf",
+            f"https://raw.githubusercontent.com/adobe-fonts/source-serif/{ss}/OTF/SourceSerif4-Regular.otf",
         "roboto-latin-400-normal.woff2":
-            "https://cdn.jsdelivr.net/npm/@fontsource/roboto/files/roboto-latin-400-normal.woff2",
+            f"https://cdn.jsdelivr.net/npm/@fontsource/roboto@{rb}/files/roboto-latin-400-normal.woff2",
         "roboto-latin-400-normal.woff":
-            "https://cdn.jsdelivr.net/npm/@fontsource/roboto@5/files/roboto-latin-400-normal.woff",
+            f"https://cdn.jsdelivr.net/npm/@fontsource/roboto@{rb}/files/roboto-latin-400-normal.woff",
     }
     for name, url in urls.items():
         out = dest / name
