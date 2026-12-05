@@ -20,11 +20,18 @@ Rule (the detector under test should not be among the voters):
 A detector that abstains (octet-stream / empty / unknown) does not count as a
 vote. A file nobody has an opinion on is "unknown".
 
+Leave-one-out: to grade a detector fairly, collect it alongside the others and
+then keep it OUT of its own ground truth:
+
+    ./run.sh vote --exclude mimespy && ./run.sh score mimespy
+
 Writes results/consensus.jsonl (one record per file) and results/report.md.
 """
 
 from __future__ import annotations
 
+import argparse
+import sys
 from collections import Counter, defaultdict
 
 from common import (CONSENSUS, DETECTIONS, MANIFEST, REPORT, read_jsonl,
@@ -88,7 +95,17 @@ def classify(votes: dict[str, str]) -> tuple[str, str | None, float, Counter]:
     return "disputed", None, agreement, tally
 
 
-def main() -> int:
+def main(argv: list[str]) -> int:
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument(
+        "--exclude", nargs="+", default=[], metavar="TOOL",
+        help="tool(s) to leave OUT of the consensus. Use this to grade a "
+             "detector that was collected alongside the voters: its answers "
+             "stay in detections.jsonl but don't shape its own ground truth "
+             "(leave-one-out). Pair with `score.py <tool>`.")
+    args = ap.parse_args(argv)
+    excluded = set(args.exclude)
+
     manifest = {r["id"]: r for r in read_jsonl(MANIFEST)}
     detections = read_jsonl(DETECTIONS)
 
@@ -105,6 +122,8 @@ def main() -> int:
         votes: dict[str, str] = {}
         abstained: list[str] = []
         for r in rows:
+            if r["tool"] in excluded:  # not a voter in this run
+                continue
             tools_seen.add(r["tool"])
             norm = normalize(r.get("mime_raw"))
             if norm is None:
@@ -130,16 +149,18 @@ def main() -> int:
 
     out.sort(key=lambda r: r["file"])
     write_jsonl(CONSENSUS, out)
-    write_report(out, sorted(tools_seen))
+    write_report(out, sorted(tools_seen), sorted(excluded))
     v = Counter(r["verdict"] for r in out)
     print(f"consensus: {len(out)} files -> {rel(CONSENSUS)}")
+    if excluded:
+        print(f"  excluded from voting: {', '.join(sorted(excluded))}")
     print(f"  verified={v['verified']} partially-verified={v['partially-verified']} "
           f"disputed={v['disputed']} unknown={v['unknown']}")
     print(f"report -> {rel(REPORT)}")
     return 0
 
 
-def write_report(out: list[dict], tools: list[str]) -> None:
+def write_report(out: list[dict], tools: list[str], excluded: list[str]) -> None:
     verdicts = Counter(r["verdict"] for r in out)
     total = len(out)
 
@@ -158,6 +179,9 @@ def write_report(out: list[dict], tools: list[str]) -> None:
     lines.append("# MimeTestData consensus report\n")
     lines.append(f"- Files: **{total}**")
     lines.append(f"- Detectors (voters): {', '.join(tools)}")
+    if excluded:
+        lines.append(f"- Excluded from voting (leave-one-out): "
+                     f"**{', '.join(excluded)}** — safe to grade against these labels")
     lines.append("- Rule: specificity-aware consensus (a vaguer vote corroborates "
                  "a finer one on the same chain). Most specific type ≥2 opinions "
                  "back: all consistent (≥2) → `verified`; strict majority → "
@@ -207,4 +231,4 @@ def write_report(out: list[dict], tools: list[str]) -> None:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(main(sys.argv[1:]))
