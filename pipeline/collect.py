@@ -83,6 +83,10 @@ def main() -> int:
         if n:
             print(f"[{tool}] {n} detections")
 
+    # Adapters (esp. the Tika server and siegfried) emit rows in arbitrary
+    # order, so sort to a stable key before writing -- same detections, same
+    # bytes every run, so the committed file only churns on real changes.
+    rows.sort(key=lambda r: (r["id"] or "", r["tool"]))
     write_jsonl(DETECTIONS, rows)
     print(f"detections: {len(rows)} rows -> {rel(DETECTIONS)}")
     return 0

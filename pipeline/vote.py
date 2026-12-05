@@ -60,7 +60,7 @@ def classify(votes: dict[str, str]) -> tuple[str, str | None, float, Counter]:
         candidates |= ancestors(o)
 
     best: tuple[tuple[int, int], str, int] | None = None
-    for c in candidates:
+    for c in sorted(candidates):  # sorted -> ties resolve deterministically
         if asserted_or_finer(c) < MIN_VOTERS_FOR_VERIFIED:
             continue
         b = backing(c)
@@ -125,7 +125,7 @@ def main() -> int:
             "n_opinions": len(votes),
             "votes": dict(sorted(votes.items())),
             "abstained": sorted(abstained),
-            "tally": dict(tally),
+            "tally": dict(sorted(tally.items())),
         })
 
     out.sort(key=lambda r: r["file"])
