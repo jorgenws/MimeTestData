@@ -20,10 +20,10 @@ DETECTORS = ROOT / "detectors"
 PY = sys.executable  # the venv python running this script
 
 # tool name -> command to run the adapter (file paths appended per batch).
-# Every detector here is a distinct implementation and votes equally. To test a
-# detector against this corpus, remove it from this list (if present) and
-# recompute, so the labels don't depend on the tool being tested.
-ADAPTERS: list[tuple[str, list[str]]] = [
+#
+# VOTERS are the neutral panel that produces the general ground truth: distinct
+# implementations from different ecosystems, each voting equally.
+VOTERS: list[tuple[str, list[str]]] = [
     ("file",          [PY, str(DETECTORS / "detect_file.py")]),
     ("puremagic",     [PY, str(DETECTORS / "detect_puremagic.py")]),
     ("filetype",      [PY, str(DETECTORS / "detect_filetype.py")]),
@@ -31,15 +31,23 @@ ADAPTERS: list[tuple[str, list[str]]] = [
     ("tika",          [PY, str(DETECTORS / "detect_tika.py")]),
     ("exiftool",      [PY, str(DETECTORS / "detect_exiftool.py")]),
     ("siegfried",     [PY, str(DETECTORS / "detect_siegfried.py")]),
-    # mimespy is the tool UNDER TEST, run as two voters (its spy + investigate
-    # methods). Collected here so they can be scored, but kept out of their own
-    # ground truth -- and since mimespy identifies via PRONOM like siegfried,
-    # exclude that voter too:
-    #   vote --exclude mimespy-spy mimespy-investigate siegfried
-    # Built into the image (not run from source); skipped if the build was.
+]
+
+# UNDER_TEST are the detector(s) you're evaluating. They are collected like any
+# voter so they can be scored, but kept OUT of their own ground truth at vote
+# time (`vote --exclude ...`), so the labels never depend on the tool being
+# graded. Replace this list to test your own detector; it does not affect the
+# general labels. The mimespy entries here (its spy + investigate methods, two
+# voters) are an example -- mimespy also shares siegfried's PRONOM source, so a
+# fair grade excludes that voter too:
+#   vote --exclude mimespy-spy mimespy-investigate siegfried
+# Built into the image (not run from source); skipped if the build was.
+UNDER_TEST: list[tuple[str, list[str]]] = [
     ("mimespy-spy",         ["dotnet", "/opt/mimespy-bin/mimespy-adapter.dll", "spy"]),
     ("mimespy-investigate", ["dotnet", "/opt/mimespy-bin/mimespy-adapter.dll", "investigate"]),
 ]
+
+ADAPTERS = VOTERS + UNDER_TEST
 
 BATCH = 400
 

@@ -241,7 +241,7 @@ same source as siegfried, grading it also excludes siegfried:
 
 To test your own detector instead, drop in an adapter under `detectors/` that
 prints the same `{path,tool,mime,raw}` JSONL (any language — see the Python
-adapters or the mimespy .NET one), add it to `ADAPTERS` in `collect.py`, and
+adapters or the mimespy .NET one), add it to `UNDER_TEST` in `collect.py`, and
 `--exclude` it (plus any shared-signature voter) at vote time. Or, from outside
 the repo entirely: just read `consensus.jsonl` and score your detector against
 `expected_mime` in your own code.
