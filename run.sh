@@ -7,6 +7,7 @@
 #   ./run.sh fetch [sources...] download open datasets into the corpus
 #   ./run.sh collect            run every available detector over the corpus
 #   ./run.sh vote               compute consensus + report from detections
+#   ./run.sh score [tools...]   grade detectors against the consensus labels
 #   ./run.sh shell              interactive shell in the container
 #   ./run.sh exec <cmd...>      run an arbitrary command in the container
 set -euo pipefail
@@ -22,6 +23,7 @@ case "$cmd" in
   fetch)    run python3 pipeline/fetch.py "$@" ;;
   collect)  run python3 pipeline/collect.py ;;
   vote)     run python3 pipeline/vote.py ;;
+  score)    run python3 pipeline/score.py "$@" ;;
   pipeline)
     run python3 pipeline/fetch.py
     run python3 pipeline/collect.py

@@ -1,13 +1,22 @@
 #!/usr/bin/env python3
 """Compute consensus ground truth from results/detections.jsonl.
 
-Voting rule (the detector under test should not be among the voters):
-    - all detectors with an opinion agree, and there are >= 2 of them
-        -> "verified"          (expected_mime = that type)
-    - one type has a strict majority (> 50%) of the opinions
-        -> "partially-verified" (expected_mime = that type)
-    - otherwise
-        -> "disputed"           (expected_mime = null; every vote recorded)
+Voting is **specificity-aware** (see specificity.py): a less-specific vote does
+not contradict a more-specific one on the same chain -- "it's text/plain" and
+"it's text/csv" are the same answer at different resolution, so the generic vote
+*corroborates* the specific one instead of splitting it into a dispute. The
+label we keep is the most specific type the opinions back.
+
+Rule (the detector under test should not be among the voters):
+    - pick the most specific type `c` that (a) >=2 opinions assert at `c` or
+      finer, and (b) a strict majority of opinions are consistent with `c`
+      (equal to it, or one of its ancestors/descendants on the same chain):
+        - every opinion consistent with `c`, and >= 2 opinions -> "verified"
+        - otherwise (still a strict majority)      -> "partially-verified"
+      `expected_mime` = `c`.
+    - if no type clears that bar, fall back to a flat count of the raw opinions:
+      unanimous (>=2) -> "verified"; strict majority -> "partially-verified";
+      else -> "disputed" (expected_mime = null; every vote recorded).
 A detector that abstains (octet-stream / empty / unknown) does not count as a
 vote. A file nobody has an opinion on is "unknown".
 
@@ -21,6 +30,7 @@ from collections import Counter, defaultdict
 from common import (CONSENSUS, DETECTIONS, MANIFEST, REPORT, read_jsonl,
                     rel, write_jsonl)
 from normalize import normalize
+from specificity import ancestors, compatible, depth, is_subtype
 
 MIN_VOTERS_FOR_VERIFIED = 2
 
@@ -29,11 +39,49 @@ def classify(votes: dict[str, str]) -> tuple[str, str | None, float, Counter]:
     """votes = {tool: normalized_mime} for tools that did NOT abstain."""
     opinions = list(votes.values())
     tally = Counter(opinions)
-    if not opinions:
+    n = len(opinions)
+    if n == 0:
         return "unknown", None, 0.0, tally
+
+    # How many opinions assert `c` or something strictly more specific; and how
+    # many are merely consistent with `c` (on its chain, either direction).
+    def asserted_or_finer(c: str) -> int:
+        return sum(1 for o in opinions if o == c or is_subtype(o, c))
+
+    def backing(c: str) -> int:
+        return sum(1 for o in opinions if compatible(c, o))
+
+    # Candidates: every voted type, plus any ancestor they share (so a set of
+    # distinct xml dialects can collapse onto application/xml). An ancestor is
+    # only choosable if >= 2 opinions actually land on it or finer -- a lone
+    # specific vote can be corroborated by vaguer ones, never conjured by them.
+    candidates: set[str] = set(opinions)
+    for o in opinions:
+        candidates |= ancestors(o)
+
+    best: tuple[tuple[int, int], str, int] | None = None
+    for c in candidates:
+        if asserted_or_finer(c) < MIN_VOTERS_FOR_VERIFIED:
+            continue
+        b = backing(c)
+        if b * 2 <= n:  # not a strict majority
+            continue
+        key = (depth(c), b)  # most specific wins; then best-backed
+        if best is None or key > best[0]:
+            best = (key, c, b)
+
+    if best is not None:
+        _, c, b = best
+        agreement = b / n
+        if b == n and n >= MIN_VOTERS_FOR_VERIFIED:
+            return "verified", c, agreement, tally
+        return "partially-verified", c, agreement, tally
+
+    # Fallback: no type cleared the specificity bar -> flat count of raw votes
+    # (this reproduces the old rule, incl. the lone-voter -> partial case).
     top_mime, top_count = tally.most_common(1)[0]
-    agreement = top_count / len(opinions)
-    if top_count == len(opinions) and len(opinions) >= MIN_VOTERS_FOR_VERIFIED:
+    agreement = top_count / n
+    if top_count == n and n >= MIN_VOTERS_FOR_VERIFIED:
         return "verified", top_mime, agreement, tally
     if agreement > 0.5:
         return "partially-verified", top_mime, agreement, tally
@@ -110,7 +158,9 @@ def write_report(out: list[dict], tools: list[str]) -> None:
     lines.append("# MimeTestData consensus report\n")
     lines.append(f"- Files: **{total}**")
     lines.append(f"- Detectors (voters): {', '.join(tools)}")
-    lines.append("- Rule: unanimous (≥2) → `verified`; strict majority >50% → "
+    lines.append("- Rule: specificity-aware consensus (a vaguer vote corroborates "
+                 "a finer one on the same chain). Most specific type ≥2 opinions "
+                 "back: all consistent (≥2) → `verified`; strict majority → "
                  "`partially-verified`; else `disputed`. The detector under test "
                  "should not be among the voters.\n")
 

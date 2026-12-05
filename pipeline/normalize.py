@@ -46,6 +46,11 @@ ALIASES: dict[str, str] = {
     "video/x-avi": "video/x-msvideo",
     "video/mov": "video/quicktime",
     # archives / compression
+    # CFB/OLE compound-file container: filetype-node spells it x-cfb, the
+    # freedesktop hierarchy (our specificity source) spells it x-ole-storage.
+    # Same container, so unify on the freedesktop spelling; msword/xls/ppt sit
+    # under it as more-specific subtypes.
+    "application/x-cfb": "application/x-ole-storage",
     "application/x-gzip": "application/gzip",
     "application/bzip2": "application/x-bzip2",
     "application/x-bzip": "application/x-bzip2",
@@ -68,9 +73,11 @@ ALIASES: dict[str, str] = {
     "application/x-shellscript": "application/x-sh",
     # fonts: the format MIME types churned a lot (x-font-*, application/font-*,
     # then the modern font/* of RFC 8081). These are genuine synonyms.
-    # NB: sfnt is the *generic* TrueType/OpenType container, so it is kept
-    # distinct from the specific ttf/otf -- "it's an sfnt" is a real, less
-    # specific opinion, not a misspelling of ttf.
+    # sfnt is the generic TrueType/OpenType outline container. The freedesktop
+    # hierarchy (our specificity source) has no sfnt node and models otf as a
+    # subtype of ttf, so font/ttf is the family top. "It's an sfnt" therefore
+    # maps to that top: a less-specific-but-compatible answer for both ttf and
+    # otf, which the specificity graph then ranks below the exact format.
     "application/x-font-ttf": "font/ttf",
     "application/x-font-truetype": "font/ttf",
     "application/x-truetype-font": "font/ttf",
@@ -80,8 +87,9 @@ ALIASES: dict[str, str] = {
     "application/font-woff": "font/woff",
     "application/x-font-woff": "font/woff",
     "application/font-woff2": "font/woff2",
-    "application/font-sfnt": "font/sfnt",
-    "application/x-font-sfnt": "font/sfnt",
+    "font/sfnt": "font/ttf",
+    "application/font-sfnt": "font/ttf",
+    "application/x-font-sfnt": "font/ttf",
 }
 
 # A non-answer: counts as abstention, never as a vote.
