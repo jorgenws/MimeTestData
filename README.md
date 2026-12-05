@@ -41,25 +41,44 @@ Each is a distinct implementation from a different ecosystem; all vote equally.
 *for* the detector you're testing, so its labels must not include that detector's
 own opinion. The seven detectors above vote equally; if the tool you want to test
 is one of them — or shares a signature source with one (siegfried, for instance,
-identifies via PRONOM) — drop that voter from `collect.py` and recompute, so you
-aren't grading it partly against itself.
+identifies via PRONOM) — leave it out when voting (`./run.sh vote --exclude …`,
+see [Using it to test a detector](#using-it-to-test-a-detector)) so you aren't
+grading it partly against itself.
 
 ## Consensus rule
 
 Detectors' answers are normalized to a canonical MIME (see
 [`pipeline/normalize.py`](pipeline/normalize.py)); a detector that returns
 `application/octet-stream`, empty, or "unknown" is treated as **abstaining**, not
-as a vote. Among the detectors that *do* have an opinion:
+as a vote.
+
+The vote is **specificity-aware**. MIME types aren't a flat set of strings but a
+partial order: `text/csv` *is* `text/plain` identified more precisely, so a
+`text/plain` vote shouldn't count *against* a `text/csv` vote — it corroborates
+it at lower resolution. That order (`text/plain` ⊐ `text/csv`, `application/xml`
+⊐ `application/xhtml+xml`, `application/zip` ⊐ `application/epub+zip`, …) is not
+hand-authored: it is read from an external authority — freedesktop
+shared-mime-info's `sub-class-of` relation plus the IANA structured-syntax-suffix
+rule (`*+xml`, `*+json`, `*+zip`) — and vendored into
+[`pipeline/specificity_edges.py`](pipeline/specificity_edges.py) (regenerate with
+`extract_specificity.py`). It is deliberately *not* sourced from a voter (e.g.
+Tika), so the graph never grades a voter against itself.
+
+So among the detectors that have an opinion, we keep the **most specific type the
+opinions back**:
 
 | Verdict | Condition |
 | --- | --- |
-| `verified` | all opinions agree **and** there are ≥ 2 of them |
-| `partially-verified` | one type has a strict majority (> 50%) of the opinions |
-| `disputed` | no majority |
+| `verified` | some type `c` is backed by ≥ 2 opinions and *every* opinion is consistent with `c` (equal, or an ancestor/descendant on its chain) |
+| `partially-verified` | `c` has a strict majority (> 50%) of opinions consistent with it, but not all |
+| `disputed` | no such type (a genuine cross-chain disagreement) |
 | `unknown` | nobody had an opinion |
 
-The latest run's summary is in [`results/report.md`](results/report.md); the full
-per-file record (every tool's answer, the tally, the verdict) is in
+A lone specific vote can be *corroborated* by vaguer ones but never *conjured* by
+them (a candidate needs ≥ 2 opinions asserting it or finer), so ground truth
+stays conservative. The latest run's summary is in
+[`results/report.md`](results/report.md); the full per-file record (every tool's
+answer, the tally, the verdict) is in
 [`results/consensus.jsonl`](results/consensus.jsonl).
 
 ## How it works
@@ -74,12 +93,18 @@ Three stages, all run inside the container, each writing a file the next reads:
    file and records each tool's raw answer in `results/detections.jsonl`. Tika
    runs as a single server (one JVM for the whole batch) rather than per file.
 3. **vote** (`pipeline/vote.py`) normalizes each raw answer to a canonical MIME,
-   applies the [consensus rule](#consensus-rule), and writes the per-file verdict
-   to `results/consensus.jsonl` plus a summary to `results/report.md`.
+   applies the specificity-aware [consensus rule](#consensus-rule), and writes the
+   per-file verdict to `results/consensus.jsonl` plus a summary to
+   `results/report.md`.
 
-Normalization happens in **vote**, not collect — so the alias table in
-`normalize.py` can be tuned and the labels recomputed in seconds (`./run.sh
-vote`) without re-running the detectors.
+A fourth step, **score** (`pipeline/score.py`), grades a detector against those
+labels; it reads the results back rather than feeding them, so it's run on
+demand (see [Using it to test a detector](#using-it-to-test-a-detector)).
+
+Normalization *and* the specificity order are applied in **vote/score**, not
+collect — so the alias table in `normalize.py` and the graph in `specificity.py`
+can be tuned and the labels recomputed in seconds (`./run.sh vote`) without
+re-running the detectors.
 
 ## Layout
 
@@ -90,12 +115,17 @@ detectors/                 one adapter per detector; prints JSONL {path,tool,mim
 pipeline/
   fetch.py                 download open datasets -> corpus + manifest
   normalize.py             canonical-MIME alias table + abstention rules
+  specificity.py           the MIME partial order (ancestors / super / subtype)
+  specificity_edges.py     vendored sub-class-of graph (freedesktop; generated)
+  extract_specificity.py   (re)generate specificity_edges.py from the authority
   collect.py               run every available detector -> results/detections.jsonl
   vote.py                  consensus -> results/consensus.jsonl + report.md
+  score.py                 grade a detector against the labels -> scores.md
 results/
   detections.jsonl         every (file, detector) answer, raw and normalized
   consensus.jsonl          per-file verdict + expected_mime + all votes
   report.md                human-readable summary
+  scores.md                per-detector correctness / specificity scores
 Containerfile, run.sh      the throwaway toolbox image and its wrapper
 ```
 
@@ -110,10 +140,12 @@ clone has the manifest and results but no corpus files yet; `fetch` (or
 ./run.sh pipeline           # fetch -> collect -> vote (the whole run)
 
 # or step by step:
-./run.sh fetch [sources...] # download datasets (default: all); e.g. ./run.sh fetch opf tika
-./run.sh collect            # run every detector over the corpus
-./run.sh vote               # recompute consensus + report
-./run.sh shell              # poke around inside the container
+./run.sh fetch [sources...]      # download datasets (default: all); e.g. ./run.sh fetch opf tika
+./run.sh collect                 # run every detector over the corpus
+./run.sh vote                    # recompute consensus + report
+./run.sh vote --exclude TOOL...  # ...leaving a detector out (see below)
+./run.sh score [TOOL...]         # grade detectors against the labels
+./run.sh shell                   # poke around inside the container
 ```
 
 ## Reproducibility
@@ -152,13 +184,58 @@ All chosen to be openly licensed / freely redistributable; per-file provenance
 
 ## Using it to test a detector
 
-Run `./run.sh fetch` once to materialize the files, then read
-`results/consensus.jsonl`: for each file, `expected_mime` is the agreed type (on
-`verified` / `partially-verified` rows) and `file` is its path. Run your detector
-over that file, normalize its answer, and compare. Check each file's `sha256`
-from `manifest/corpus.jsonl` to confirm you got the same bytes the labels were
-computed against. `disputed` rows are best treated as informational — they are
-exactly the files reasonable implementations disagree on.
+For each file, `results/consensus.jsonl` gives `expected_mime` (on `verified` /
+`partially-verified` rows), the `file` path, and the `sha256` (in
+`manifest/corpus.jsonl`) to confirm you fetched the same bytes. `disputed` rows
+are informational — the files reasonable implementations genuinely disagree on.
+
+### Scoring, fairly, on two axes
+
+Don't grade with plain string equality: it punishes a detector for being *more*
+precise than the corpus settled on, and scores a vague-but-correct answer the
+same zero as a wrong one. `score.py` uses the specificity order instead, grading
+each answer as `exact`, `finer` (more specific than consensus — rewarded, not
+punished), `coarser` (correct but vaguer), or `wrong`, and reports two decoupled
+axes so neither vagueness nor guessing can hide:
+
+- **correctness** = on-chain / answered (did it get the family right?)
+- **specificity** = (exact + finer) / on-chain (was it precise enough?)
+
+plus a graded score and the strict exact-match rate beside it. See
+[`results/scores.md`](results/scores.md).
+
+### Leave-one-out
+
+The labels are ground truth *for* the detector you're testing, so that detector —
+and any voter sharing its signature source — must not be among the voters. Rather
+than deleting voters, collect everyone and exclude at vote time:
+
+```bash
+./run.sh vote --exclude mytool     # consensus WITHOUT mytool
+./run.sh score mytool              # grade it against labels it didn't shape
+```
+
+The excluded detector is recorded in `report.md` so the labels document what
+they're valid to grade.
+
+### Worked example: mimespy (the tool under test here)
+
+[`detectors/mimespy/`](detectors/mimespy) is a .NET adapter (built into the image
+like the Tika jar) that runs the mimespy NuGet as two voters — its `spy` and
+`investigate` methods. mimespy identifies via **PRONOM**, the same source as
+siegfried, so both it and siegfried are excluded from its ground truth. The
+default `./run.sh pipeline` already does this; then:
+
+```bash
+./run.sh score mimespy-spy mimespy-investigate
+```
+
+To test your own detector instead, drop in an adapter under `detectors/` that
+prints the same `{path,tool,mime,raw}` JSONL (any language — see the Python
+adapters or the mimespy .NET one), add it to `ADAPTERS` in `collect.py`, and
+`--exclude` it (and any shared-signature voter) at vote time. Or, from outside
+the repo entirely: just read `consensus.jsonl` and score your detector against
+`expected_mime` in your own code.
 
 ## Licensing
 

@@ -72,7 +72,7 @@ RUN set -e; \
 # --- .NET SDK (to build the mimespy adapter, the tool under test) --------
 # Pinned SDK, installed via Microsoft's install script into /opt/dotnet. Invariant
 # globalization (set in the csproj + env) so we need no ICU in the slim base.
-ENV DOTNET_SDK_VERSION=8.0.404 \
+ENV DOTNET_SDK_VERSION=10.0.100 \
     DOTNET_ROOT=/opt/dotnet \
     DOTNET_CLI_TELEMETRY_OPTOUT=1 \
     DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1 \

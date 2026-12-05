@@ -31,10 +31,14 @@ ADAPTERS: list[tuple[str, list[str]]] = [
     ("tika",          [PY, str(DETECTORS / "detect_tika.py")]),
     ("exiftool",      [PY, str(DETECTORS / "detect_exiftool.py")]),
     ("siegfried",     [PY, str(DETECTORS / "detect_siegfried.py")]),
-    # mimespy is the tool UNDER TEST: collected here so it can be scored, but it
-    # must be left out of its own ground truth -- run `vote --exclude mimespy`.
+    # mimespy is the tool UNDER TEST, run as two voters (its spy + investigate
+    # methods). Collected here so they can be scored, but kept out of their own
+    # ground truth -- and since mimespy identifies via PRONOM like siegfried,
+    # exclude that voter too:
+    #   vote --exclude mimespy-spy mimespy-investigate siegfried
     # Built into the image (not run from source); skipped if the build was.
-    ("mimespy",       ["dotnet", "/opt/mimespy-bin/mimespy.dll"]),
+    ("mimespy-spy",         ["dotnet", "/opt/mimespy-bin/mimespy.dll", "spy"]),
+    ("mimespy-investigate", ["dotnet", "/opt/mimespy-bin/mimespy.dll", "investigate"]),
 ]
 
 BATCH = 400

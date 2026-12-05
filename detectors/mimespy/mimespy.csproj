@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net8.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <AssemblyName>mimespy</AssemblyName>
@@ -11,11 +11,8 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- FILL IN: the real mimespy NuGet id and a PINNED version (reproducibility
-         ethos -- every other tool in this repo is pinned to an exact revision).
-         Until this restores, the container build skips the adapter gracefully
-         and the rest of the pipeline is unaffected. -->
-    <PackageReference Include="MimeSpy" Version="0.0.0" />
+    <!-- Pinned, like every other tool in this repo. Bump deliberately. -->
+    <PackageReference Include="MimeSpy" Version="2.4.1" />
   </ItemGroup>
 
 </Project>
