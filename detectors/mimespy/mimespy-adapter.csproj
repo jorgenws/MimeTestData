@@ -5,7 +5,9 @@
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <AssemblyName>mimespy</AssemblyName>
+    <!-- must differ from the MimeSpy package id or NuGet sees a dependency
+         cycle (project 'mimespy' -> package 'MimeSpy') -->
+    <AssemblyName>mimespy-adapter</AssemblyName>
     <!-- no ICU needed in the slim container -->
     <InvariantGlobalization>true</InvariantGlobalization>
   </PropertyGroup>

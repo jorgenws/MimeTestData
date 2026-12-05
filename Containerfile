@@ -90,7 +90,7 @@ RUN curl -fsSL https://dot.net/v1/dotnet-install.sh -o /tmp/dotnet-install.sh \
 COPY detectors/mimespy /opt/mimespy-src
 RUN (cd /opt/mimespy-src \
         && dotnet publish -c Release -o /opt/mimespy-bin \
-        && test -f /opt/mimespy-bin/mimespy.dll) \
+        && test -f /opt/mimespy-bin/mimespy-adapter.dll) \
     || echo "mimespy adapter unavailable (set its NuGet id/version in \
 mimespy.csproj and the API call in Program.cs); pipeline will skip it"
 

@@ -37,8 +37,8 @@ ADAPTERS: list[tuple[str, list[str]]] = [
     # exclude that voter too:
     #   vote --exclude mimespy-spy mimespy-investigate siegfried
     # Built into the image (not run from source); skipped if the build was.
-    ("mimespy-spy",         ["dotnet", "/opt/mimespy-bin/mimespy.dll", "spy"]),
-    ("mimespy-investigate", ["dotnet", "/opt/mimespy-bin/mimespy.dll", "investigate"]),
+    ("mimespy-spy",         ["dotnet", "/opt/mimespy-bin/mimespy-adapter.dll", "spy"]),
+    ("mimespy-investigate", ["dotnet", "/opt/mimespy-bin/mimespy-adapter.dll", "investigate"]),
 ]
 
 BATCH = 400
