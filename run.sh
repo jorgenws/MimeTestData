@@ -26,14 +26,20 @@ case "$cmd" in
   vote)     run python3 pipeline/vote.py "$@" ;;
   score)    run python3 pipeline/score.py "$@" ;;
   pipeline)
-    # Default run excludes the tool under test (both mimespy voters) AND
-    # siegfried, which shares mimespy's PRONOM signature source, so mimespy is
-    # never graded partly against itself. Then:
-    #   ./run.sh score mimespy-spy mimespy-investigate
-    # Drop the --exclude to treat mimespy as just another voter.
+    # The committed GENERAL labels: the neutral voter panel, with only the tool
+    # under test (both mimespy voters) left out. siegfried stays -- it's a normal
+    # voter for general ground truth.
+    #
+    # To grade mimespy fairly, siegfried must also go (it shares mimespy's PRONOM
+    # source), so that run writes to a SEPARATE path to avoid clobbering these
+    # general labels:
+    #   ./run.sh vote --exclude mimespy-spy mimespy-investigate siegfried \
+    #       --consensus results/mimespy/consensus.jsonl --report results/mimespy/report.md
+    #   ./run.sh score --consensus results/mimespy/consensus.jsonl \
+    #       --scores results/mimespy/scores.md mimespy-spy mimespy-investigate
     run python3 pipeline/fetch.py
     run python3 pipeline/collect.py
-    run python3 pipeline/vote.py --exclude mimespy-spy mimespy-investigate siegfried
+    run python3 pipeline/vote.py --exclude mimespy-spy mimespy-investigate
     ;;
   shell)    exec podman run --rm -it -v "$REPO:/work" "$IMAGE" bash ;;
   exec)     run "$@" ;;

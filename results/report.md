@@ -2,6 +2,7 @@
 
 - Files: **2955**
 - Detectors (voters): exiftool, file, filetype, filetype-node, puremagic, siegfried, tika
+- Excluded from voting (leave-one-out): **mimespy-investigate, mimespy-spy** — safe to grade against these labels
 - Rule: specificity-aware consensus (a vaguer vote corroborates a finer one on the same chain). Most specific type ≥2 opinions back: all consistent (≥2) → `verified`; strict majority → `partially-verified`; else `disputed`. The detector under test should not be among the voters.
 
 ## Verdicts

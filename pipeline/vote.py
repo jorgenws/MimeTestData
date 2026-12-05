@@ -33,6 +33,7 @@ from __future__ import annotations
 import argparse
 import sys
 from collections import Counter, defaultdict
+from pathlib import Path
 
 from common import (CONSENSUS, DETECTIONS, MANIFEST, REPORT, read_jsonl,
                     rel, write_jsonl)
@@ -103,6 +104,14 @@ def main(argv: list[str]) -> int:
              "detector that was collected alongside the voters: its answers "
              "stay in detections.jsonl but don't shape its own ground truth "
              "(leave-one-out). Pair with `score.py <tool>`.")
+    ap.add_argument(
+        "--consensus", type=Path, default=CONSENSUS, metavar="PATH",
+        help="where to write the per-file consensus JSONL "
+             f"(default {rel(CONSENSUS)}). Point an --exclude run at a different "
+             "path so it doesn't overwrite the committed general labels.")
+    ap.add_argument(
+        "--report", type=Path, default=REPORT, metavar="PATH",
+        help=f"where to write the summary report (default {rel(REPORT)}).")
     args = ap.parse_args(argv)
     excluded = set(args.exclude)
 
@@ -148,19 +157,20 @@ def main(argv: list[str]) -> int:
         })
 
     out.sort(key=lambda r: r["file"])
-    write_jsonl(CONSENSUS, out)
-    write_report(out, sorted(tools_seen), sorted(excluded))
+    write_jsonl(args.consensus, out)
+    write_report(out, sorted(tools_seen), sorted(excluded), args.report)
     v = Counter(r["verdict"] for r in out)
-    print(f"consensus: {len(out)} files -> {rel(CONSENSUS)}")
+    print(f"consensus: {len(out)} files -> {args.consensus}")
     if excluded:
         print(f"  excluded from voting: {', '.join(sorted(excluded))}")
     print(f"  verified={v['verified']} partially-verified={v['partially-verified']} "
           f"disputed={v['disputed']} unknown={v['unknown']}")
-    print(f"report -> {rel(REPORT)}")
+    print(f"report -> {args.report}")
     return 0
 
 
-def write_report(out: list[dict], tools: list[str], excluded: list[str]) -> None:
+def write_report(out: list[dict], tools: list[str], excluded: list[str],
+                 report_path: Path = REPORT) -> None:
     verdicts = Counter(r["verdict"] for r in out)
     total = len(out)
 
@@ -226,8 +236,8 @@ def write_report(out: list[dict], tools: list[str], excluded: list[str]) -> None
     else:
         lines.append("_None._")
 
-    REPORT.parent.mkdir(parents=True, exist_ok=True)
-    REPORT.write_text("\n".join(lines) + "\n")
+    report_path.parent.mkdir(parents=True, exist_ok=True)
+    report_path.write_text("\n".join(lines) + "\n")
 
 
 if __name__ == "__main__":

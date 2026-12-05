@@ -123,9 +123,9 @@ pipeline/
   score.py                 grade a detector against the labels -> scores.md
 results/
   detections.jsonl         every (file, detector) answer, raw and normalized
-  consensus.jsonl          per-file verdict + expected_mime + all votes
+  consensus.jsonl          per-file verdict + expected_mime + all votes (GENERAL labels)
   report.md                human-readable summary
-  scores.md                per-detector correctness / specificity scores
+  mimespy/                 a detector's leave-one-out run (consensus+scores); gitignored
 Containerfile, run.sh      the throwaway toolbox image and its wrapper
 ```
 
@@ -201,39 +201,48 @@ axes so neither vagueness nor guessing can hide:
 - **correctness** = on-chain / answered (did it get the family right?)
 - **specificity** = (exact + finer) / on-chain (was it precise enough?)
 
-plus a graded score and the strict exact-match rate beside it. See
-[`results/scores.md`](results/scores.md).
+plus a graded score and the strict exact-match rate beside it.
 
-### Leave-one-out
+### Leave-one-out, without clobbering the general labels
 
-The labels are ground truth *for* the detector you're testing, so that detector —
-and any voter sharing its signature source — must not be among the voters. Rather
-than deleting voters, collect everyone and exclude at vote time:
+The committed `results/consensus.jsonl` are the **general** labels: the neutral
+voter panel with the tool under test left out. To grade a detector you also need
+to drop any voter sharing its signature source — a different exclusion than the
+general one — so point that run at a **separate** output path (`--consensus` /
+`--report` on vote, `--consensus` / `--scores` on score) and it won't touch the
+committed labels:
 
 ```bash
-./run.sh vote --exclude mytool     # consensus WITHOUT mytool
-./run.sh score mytool              # grade it against labels it didn't shape
+./run.sh vote  --exclude mytool --consensus results/mytool/consensus.jsonl \
+                               --report    results/mytool/report.md
+./run.sh score --consensus results/mytool/consensus.jsonl \
+               --scores    results/mytool/scores.md  mytool
 ```
 
-The excluded detector is recorded in `report.md` so the labels document what
-they're valid to grade.
+The excluded detectors are recorded in the report, so the labels document what
+they're valid to grade. `results/mytool/` runs are local artifacts (gitignored).
 
 ### Worked example: mimespy (the tool under test here)
 
 [`detectors/mimespy/`](detectors/mimespy) is a .NET adapter (built into the image
 like the Tika jar) that runs the mimespy NuGet as two voters — its `spy` and
-`investigate` methods. mimespy identifies via **PRONOM**, the same source as
-siegfried, so both it and siegfried are excluded from its ground truth. The
-default `./run.sh pipeline` already does this; then:
+`investigate` methods. `./run.sh pipeline` collects all of them and writes the
+general labels (mimespy excluded). Because mimespy identifies via **PRONOM**, the
+same source as siegfried, grading it also excludes siegfried:
 
 ```bash
-./run.sh score mimespy-spy mimespy-investigate
+./run.sh vote  --exclude mimespy-spy mimespy-investigate siegfried \
+               --consensus results/mimespy/consensus.jsonl \
+               --report    results/mimespy/report.md
+./run.sh score --consensus results/mimespy/consensus.jsonl \
+               --scores    results/mimespy/scores.md \
+               mimespy-spy mimespy-investigate
 ```
 
 To test your own detector instead, drop in an adapter under `detectors/` that
 prints the same `{path,tool,mime,raw}` JSONL (any language — see the Python
 adapters or the mimespy .NET one), add it to `ADAPTERS` in `collect.py`, and
-`--exclude` it (and any shared-signature voter) at vote time. Or, from outside
+`--exclude` it (plus any shared-signature voter) at vote time. Or, from outside
 the repo entirely: just read `consensus.jsonl` and score your detector against
 `expected_mime` in your own code.
 

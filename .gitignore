@@ -16,4 +16,10 @@ package-lock.json
 bin/
 obj/
 
+# Per-detector evaluation runs (e.g. the mimespy leave-one-out consensus +
+# scores). These are local artifacts; the committed results/ are the GENERAL,
+# detector-neutral labels. See run.sh.
+results/mimespy/
+results/scores.md
+
 *.log

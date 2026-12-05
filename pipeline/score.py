@@ -30,8 +30,10 @@ the identical function; nothing here references any particular library.
 
 from __future__ import annotations
 
+import argparse
 import sys
 from collections import defaultdict
+from pathlib import Path
 
 from common import CONSENSUS, DETECTIONS, RESULTS, read_jsonl, rel
 from normalize import normalize
@@ -83,11 +85,22 @@ def score_tool(answers: dict[str, str | None], expected: dict[str, str]) -> dict
 
 
 def main(argv: list[str]) -> int:
-    consensus = read_jsonl(CONSENSUS)
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("tools", nargs="*", metavar="TOOL",
+                    help="detector(s) to score (default: every tool in detections)")
+    ap.add_argument("--consensus", type=Path, default=CONSENSUS, metavar="PATH",
+                    help="labels to grade against (default the committed general "
+                         f"{rel(CONSENSUS)}; point at an --exclude run's output to "
+                         "grade a detector against labels it didn't shape).")
+    ap.add_argument("--scores", type=Path, default=SCORES, metavar="PATH",
+                    help=f"where to write the scores table (default {rel(SCORES)}).")
+    args = ap.parse_args(argv)
+
+    consensus = read_jsonl(args.consensus)
     # Ground truth = every file the corpus gave a concrete expected type.
     expected = {r["id"]: r["expected_mime"] for r in consensus if r["expected_mime"]}
     if not expected:
-        print("no labelled files in consensus.jsonl; run vote first", file=sys.stderr)
+        print(f"no labelled files in {args.consensus}; run vote first", file=sys.stderr)
         return 1
 
     detections = read_jsonl(DETECTIONS)
@@ -95,13 +108,13 @@ def main(argv: list[str]) -> int:
     for d in detections:
         by_tool[d["tool"]][d["id"]] = normalize(d.get("mime_raw"))
 
-    wanted = argv[1:] if len(argv) > 1 else sorted(by_tool)
+    wanted = args.tools or sorted(by_tool)
     rows = [(t, score_tool(by_tool.get(t, {}), expected)) for t in wanted]
     # Rank by correctness, then specificity -- the honest headline order.
     rows.sort(key=lambda tr: (tr[1]["correctness"], tr[1]["specificity"]), reverse=True)
 
-    write_report(rows, len(expected))
-    print(f"scored {len(rows)} tool(s) over {len(expected)} labelled files -> {rel(SCORES)}\n")
+    write_report(rows, len(expected), args.scores)
+    print(f"scored {len(rows)} tool(s) over {len(expected)} labelled files -> {args.scores}\n")
     print(f"{'tool':16s} {'correct':>8s} {'specific':>9s} {'exact':>7s} {'graded':>7s}")
     for t, s in rows:
         print(f"{t:16s} {s['correctness']:8.1%} {s['specificity']:9.1%} "
@@ -109,7 +122,8 @@ def main(argv: list[str]) -> int:
     return 0
 
 
-def write_report(rows: list[tuple[str, dict]], n_labelled: int) -> None:
+def write_report(rows: list[tuple[str, dict]], n_labelled: int,
+                 scores_path: Path = SCORES) -> None:
     L = [
         "# MimeTestData detector scores\n",
         f"- Ground-truth files (concrete `expected_mime`): **{n_labelled}**",
@@ -127,9 +141,9 @@ def write_report(rows: list[tuple[str, dict]], n_labelled: int) -> None:
             f"{s['exact_rate']:.1%} | {s['graded']:.3f} | {s['exact']} | {s['finer']} | "
             f"{s['coarser']} | {s['wrong']} | {s['abstain']} | {s['absent']} |"
         )
-    SCORES.parent.mkdir(parents=True, exist_ok=True)
-    SCORES.write_text("\n".join(L) + "\n")
+    scores_path.parent.mkdir(parents=True, exist_ok=True)
+    scores_path.write_text("\n".join(L) + "\n")
 
 
 if __name__ == "__main__":
-    raise SystemExit(main(sys.argv))
+    raise SystemExit(main(sys.argv[1:]))
