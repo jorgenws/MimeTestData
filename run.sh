@@ -26,9 +26,12 @@ case "$cmd" in
   vote)     run python3 pipeline/vote.py "$@" ;;
   score)    run python3 pipeline/score.py "$@" ;;
   pipeline)
+    # Default run excludes mimespy (the tool under test) from the consensus so
+    # it never shapes its own labels; then `./run.sh score mimespy` grades it.
+    # Drop the --exclude to treat mimespy as just another voter.
     run python3 pipeline/fetch.py
     run python3 pipeline/collect.py
-    run python3 pipeline/vote.py
+    run python3 pipeline/vote.py --exclude mimespy
     ;;
   shell)    exec podman run --rm -it -v "$REPO:/work" "$IMAGE" bash ;;
   exec)     run "$@" ;;

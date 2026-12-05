@@ -31,6 +31,10 @@ ADAPTERS: list[tuple[str, list[str]]] = [
     ("tika",          [PY, str(DETECTORS / "detect_tika.py")]),
     ("exiftool",      [PY, str(DETECTORS / "detect_exiftool.py")]),
     ("siegfried",     [PY, str(DETECTORS / "detect_siegfried.py")]),
+    # mimespy is the tool UNDER TEST: collected here so it can be scored, but it
+    # must be left out of its own ground truth -- run `vote --exclude mimespy`.
+    # Built into the image (not run from source); skipped if the build was.
+    ("mimespy",       ["dotnet", "/opt/mimespy-bin/mimespy.dll"]),
 ]
 
 BATCH = 400

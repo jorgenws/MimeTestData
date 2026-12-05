@@ -69,5 +69,30 @@ RUN set -e; \
     || echo "siegfried unavailable; pipeline will skip it"; \
     rm -rf /tmp/sf.zip /tmp/sf /tmp/sfdata.zip
 
+# --- .NET SDK (to build the mimespy adapter, the tool under test) --------
+# Pinned SDK, installed via Microsoft's install script into /opt/dotnet. Invariant
+# globalization (set in the csproj + env) so we need no ICU in the slim base.
+ENV DOTNET_SDK_VERSION=8.0.404 \
+    DOTNET_ROOT=/opt/dotnet \
+    DOTNET_CLI_TELEMETRY_OPTOUT=1 \
+    DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1 \
+    PATH=/opt/dotnet:/opt/venv/bin:/usr/local/bin:/usr/bin:/bin
+RUN curl -fsSL https://dot.net/v1/dotnet-install.sh -o /tmp/dotnet-install.sh \
+    && bash /tmp/dotnet-install.sh --version "$DOTNET_SDK_VERSION" --install-dir /opt/dotnet \
+    && rm /tmp/dotnet-install.sh \
+    && dotnet --version
+
+# --- mimespy adapter (.NET, the tool under test) -------------------------
+# Collected like any detector; EXCLUDE it at vote time so it never shapes its
+# own ground truth (./run.sh vote --exclude mimespy). Published to /opt once at
+# build time -- no NuGet restore per run. If the package isn't pinned yet the
+# build skips the adapter (like siegfried) and the rest of the pipeline runs.
+COPY detectors/mimespy /opt/mimespy-src
+RUN (cd /opt/mimespy-src \
+        && dotnet publish -c Release -o /opt/mimespy-bin \
+        && test -f /opt/mimespy-bin/mimespy.dll) \
+    || echo "mimespy adapter unavailable (set its NuGet id/version in \
+mimespy.csproj and the API call in Program.cs); pipeline will skip it"
+
 WORKDIR /work
 CMD ["/bin/bash"]
